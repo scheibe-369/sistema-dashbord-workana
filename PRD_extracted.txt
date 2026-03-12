@@ -1,0 +1,105 @@
+﻿Product Requirements Document (PRD)
+Projeto:
+ Sistema de Amostragem de Dados e Dashboard Multi-Cliente
+
+Cliente:
+ Equipe AvanÃ§o ("Em progresso pela vida")
+
+Data:
+ 12 de MarÃ§o de 2026
+
+Autor:
+ Manus AI
+1. IntroduÃ§Ã£o e PropÃ³sito
+O presente documento descreve os requisitos para o desenvolvimento de um sistema de amostragem de dados e visualizaÃ§Ã£o em formato de dashboard para a 
+Equipe AvanÃ§o
+. O objetivo principal do sistema Ã© automatizar a extraÃ§Ã£o de dados operacionais e de plantÃµes mÃ©dicos a partir de planilhas do Google Sheets e apresentÃ¡-los de forma visual, organizada e segura para os clientes finais da empresa.
+Atualmente, os dados sÃ£o consolidados em planilhas que sÃ£o constantemente atualizadas. O novo sistema visa criar uma camada de apresentaÃ§Ã£o profissional (dashboard) que reflita a identidade visual da Equipe AvanÃ§o, garantindo que cada cliente tenha acesso exclusivo apenas aos seus prÃ³prios dados por meio de links seguros e credenciais de acesso geradas por administradores.
+2. PÃºblico-Alvo e Personas
+O sistema atenderÃ¡ a dois perfis principais de usuÃ¡rios, cada um com necessidades e permissÃµes distintas:
+Persona
+DescriÃ§Ã£o
+Necessidades Principais
+Administrador (Equipe AvanÃ§o)
+Profissional interno responsÃ¡vel pela gestÃ£o do sistema e relacionamento com os clientes.
+Capacidade de integrar novas planilhas, gerar links de acesso exclusivos para clientes e criar credenciais (usuÃ¡rio e senha) para visualizaÃ§Ã£o dos dashboards.
+Cliente Final (Ex: Dunkel)
+Gestor ou representante da empresa contratante dos serviÃ§os da Equipe AvanÃ§o.
+Acesso fÃ¡cil, rÃ¡pido e seguro a um relatÃ³rio visual atualizado com os dados de seus plantÃµes, atendimentos e sugestÃµes de melhoria.
+3. Escopo do Produto e Funcionalidades (Features)
+O sistema serÃ¡ composto por um backend de integraÃ§Ã£o e gestÃ£o de acessos, e um frontend focado na visualizaÃ§Ã£o de dados (dashboard).
+3.1. IntegraÃ§Ã£o de Dados (Data Pipeline)
+O sistema deve possuir uma integraÃ§Ã£o robusta com a API do Google Sheets para resgatar os dados de forma automatizada. Cada linha da planilha representarÃ¡ um registro de atendimento ou plantÃ£o vinculado a um cliente especÃ­fico.
+As colunas obrigatÃ³rias a serem mapeadas e processadas incluem:
+DescriÃ§Ã£o de Atendimentos:
+ Detalhamento clÃ­nico ou operacional do que ocorreu durante o plantÃ£o.
+InformaÃ§Ãµes Adicionais e/ou SugestÃµes de Melhorias:
+ ObservaÃ§Ãµes feitas pela equipe para aprimoramento do serviÃ§o ou infraestrutura do cliente.
+Nome do Profissional:
+ IdentificaÃ§Ã£o do mÃ©dico, enfermeiro ou socorrista responsÃ¡vel.
+Data do PlantÃ£o:
+ Data em que o serviÃ§o foi prestado.
+3.2. GestÃ£o de Acesso e Multi-Tenancy
+O sistema deve operar em uma arquitetura 
+multi-tenant
+ (multi-cliente), garantindo isolamento total dos dados.
+GeraÃ§Ã£o de Links:
+ O Administrador deve ser capaz de gerar um link Ãºnico para o dashboard de um cliente especÃ­fico.
+Controle de Credenciais:
+ Ao criar o link, o sistema deve permitir a geraÃ§Ã£o de um nome de usuÃ¡rio e senha associados Ã quele cliente.
+AutenticaÃ§Ã£o:
+ UsuÃ¡rios nÃ£o-administradores (clientes) sÃ³ poderÃ£o acessar o dashboard mediante inserÃ§Ã£o das credenciais corretas no link fornecido.
+3.3. VisualizaÃ§Ã£o de Dados (Dashboard)
+O dashboard serÃ¡ a interface principal do cliente final. Ele deve seguir um tema escuro (Dark Mode) e apresentar uma interface limpa e profissional.
+O layout do dashboard deve conter os seguintes elementos visuais e informativos:
+Componente
+DescriÃ§Ã£o e Comportamento
+CabeÃ§alho (Header)
+Deve exibir a logo da Equipe AvanÃ§o Ã  esquerda, seguida pelo nome do cliente (ex: "DUNKEL"). Deve conter o tÃ­tulo "RELATÃ“RIO" e um filtro interativo de perÃ­odo (Data Inicial e Data Final).
+Quantidade Mensal dos ServiÃ§os
+GrÃ¡fico de barras horizontais exibindo o volume de serviÃ§os prestados agrupados por mÃªs (ex: nov, mai, fev, mar).
+Total de Atendimentos
+Um 
+Card
+ de destaque (KPI) exibindo o nÃºmero total absoluto de atendimentos realizados no perÃ­odo filtrado.
+Qtd Total de Atendimentos DiÃ¡rios
+GrÃ¡fico de barras verticais mostrando a flutuaÃ§Ã£o diÃ¡ria do volume de atendimentos ao longo do tempo.
+SugestÃµes de Melhoria
+Tabela ou lista rolÃ¡vel contendo duas colunas: "Data PlantÃ£o" e "SugestÃµes de Melhoria".
+Detalhamento de Atendimentos
+Tabela ou lista rolÃ¡vel consolidando trÃªs informaÃ§Ãµes na mesma visualizaÃ§Ã£o: "Data PlantÃ£o", "Profissional" e "DescriÃ§Ã£o de Atendimentos".
+4. Requisitos de Design e Interface (UI/UX)
+A interface deve ser fiel Ã  identidade visual da Equipe AvanÃ§o, transmitindo confianÃ§a e modernidade.
+Identidade Visual:
+ UtilizaÃ§Ã£o das logos fornecidas (versÃ£o circular ou horizontal com o slogan "Em progresso pela vida"). A paleta de cores deve harmonizar com o azul e rosa/vermelho da marca, aplicados sobre um fundo escuro (Dark Theme) conforme a referÃªncia aprovada.
+Responsividade:
+ O dashboard deve ser responsivo, adaptando-se adequadamente a telas de desktops, tablets e dispositivos mÃ³veis, garantindo que tabelas e grÃ¡ficos permaneÃ§am legÃ­veis.
+NavegaÃ§Ã£o:
+ A interface deve ser de pÃ¡gina Ãºnica (Single Page Application - SPA) para o cliente, focada exclusivamente na visualizaÃ§Ã£o dos dados sem menus complexos.
+5. Requisitos TÃ©cnicos e de Sistema
+Para garantir a estabilidade e seguranÃ§a da aplicaÃ§Ã£o, os seguintes requisitos tÃ©cnicos devem ser observados pela equipe de engenharia (Antigravity):
+Backend e API:
+ Recomenda-se o uso de Node.js ou Python para gerenciar a lÃ³gica de negÃ³cios, autenticaÃ§Ã£o e comunicaÃ§Ã£o com a API do Google Sheets.
+Frontend:
+ UtilizaÃ§Ã£o de frameworks modernos como React ou Vue.js, em conjunto com bibliotecas de grÃ¡ficos (ex: Chart.js, Recharts ou ApexCharts) para renderizaÃ§Ã£o dos componentes visuais.
+Banco de Dados:
+ Um banco de dados relacional (ex: PostgreSQL) ou NoSQL (ex: MongoDB) para armazenar as credenciais de acesso, mapeamento de links e configuraÃ§Ãµes de clientes. Os dados brutos de atendimento permanecerÃ£o no Google Sheets, atuando como fonte da verdade (Single Source of Truth), sendo cacheados temporariamente no sistema apenas para otimizaÃ§Ã£o de performance.
+SeguranÃ§a:
+ ImplementaÃ§Ã£o de criptografia para senhas (ex: bcrypt), proteÃ§Ã£o contra ataques de forÃ§a bruta na tela de login e uso de tokens JWT para controle de sessÃ£o.
+6. Riscos e Premissas
+Durante o desenvolvimento e operaÃ§Ã£o do sistema, algumas premissas e riscos devem ser monitorados:
+Premissa de Estrutura de Dados:
+ Assume-se que a estrutura da planilha do Google Sheets (nome e ordem das colunas mapeadas) permanecerÃ¡ constante. AlteraÃ§Ãµes estruturais na planilha exigirÃ£o manutenÃ§Ã£o no cÃ³digo de integraÃ§Ã£o.
+Risco de Limites de API (Rate Limits):
+ O Google Sheets API possui limites de requisiÃ§Ãµes. O sistema deve implementar estratÃ©gias de 
+caching
+ (armazenamento temporÃ¡rio) para evitar exceder esses limites caso muitos clientes acessem seus dashboards simultaneamente.
+Risco de Qualidade de Dados:
+ O dashboard refletirÃ¡ exatamente o que for preenchido na planilha. Erros de digitaÃ§Ã£o ou campos em branco na origem resultarÃ£o em visualizaÃ§Ãµes incompletas no sistema.
+7. CritÃ©rios de Aceite (Success Metrics)
+O projeto serÃ¡ considerado concluÃ­do e pronto para lanÃ§amento quando atender aos seguintes critÃ©rios:
+O sistema consegue ler dados de uma planilha do Google Sheets especificada sem erros.
+O Administrador consegue criar um novo cliente, gerar um link Ãºnico e definir usuÃ¡rio/senha com sucesso.
+O Cliente consegue acessar o link, autenticar-se e visualizar apenas os dados referentes Ã  sua empresa.
+O dashboard renderiza corretamente todos os 5 componentes visuais (2 grÃ¡ficos, 1 KPI numÃ©rico e 2 tabelas detalhadas) com base nos dados da planilha.
+O filtro de datas funciona corretamente, atualizando todos os componentes do dashboard simultaneamente.
