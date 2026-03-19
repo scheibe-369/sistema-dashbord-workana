@@ -10,10 +10,10 @@ export const googleSheetsService = {
    * @param {string} clientId - The ID of the client to fetch data for
    * @returns {Promise<any[]>} - Raw data from the sheet
    */
-  async fetchClientData(clientId) {
+  async fetchClientData(accessKey) {
     try {
       const { data, error } = await supabase.functions.invoke('fetch-sheets', {
-        body: { clientId }
+        body: { accessKey }
       })
 
       if (error) throw error

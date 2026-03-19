@@ -13,56 +13,128 @@ serve(async (req) => {
   }
 
   try {
-    const { clientId, range } = await req.json()
+    const { accessKey, range } = await req.json()
+    console.log('--- Operação Iniciada ---')
+    console.log('Chave recebida:', accessKey)
 
-    if (!clientId) {
-      throw new Error('clientId é necessário')
+    if (!accessKey) {
+      throw new Error('accessKey é necessário')
     }
 
-    // 1. Inicializar cliente Supabase interno (Service Role para bypass RLS se necessário ou usar o token do usuário)
+    // 1. Inicializar cliente Supabase interno
     const supabaseAdmin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     )
 
-    // 2. Buscar o spreadsheet_id do cliente no banco de dados
+    // 2. Buscar o cliente pelo accessKey
+    console.log('Buscando cliente no banco...')
     const { data: clientData, error: dbError } = await supabaseAdmin
       .from('clients')
-      .select('google_sheet_id')
-      .eq('id', clientId)
+      .select('id, google_sheet_id, workspace_filter')
+      .eq('access_key', accessKey.trim())
       .single()
 
-    if (dbError || !clientData?.google_sheet_id) {
-      throw new Error('Não foi possível encontrar a planilha para este cliente')
+    if (dbError) {
+      console.error('Erro no Banco de Dados:', dbError.message)
+      throw new Error(`Erro ao validar chave: ${dbError.message}`)
     }
 
-    const spreadsheetId = clientData.google_sheet_id
+    if (!clientData?.google_sheet_id) {
+       console.error('Cliente não encontrado para a chave:', accessKey)
+      throw new Error('Chave de acesso inválida ou cliente não configurado')
+    }
+
+    const { google_sheet_id: spreadsheetId, workspace_filter: filterValue } = clientData
+    console.log('Cliente encontrado:', clientData.id)
+    console.log('Planilha ID:', spreadsheetId)
+    console.log('Filtro (Local):', filterValue)
 
     // 3. Autenticação Google
-    const clientEmail = Deno.env.get('GOOGLE_SERVICE_ACCOUNT_EMAIL')
-    const privateKey = Deno.env.get('GOOGLE_PRIVATE_KEY')
+    const rawClientEmail = Deno.env.get('GOOGLE_SERVICE_ACCOUNT_EMAIL')
+    const rawPrivateKey = Deno.env.get('GOOGLE_PRIVATE_KEY')
 
-    if (!clientEmail || !privateKey) {
-      throw new Error('Credenciais do Google não configuradas')
+    if (!rawClientEmail || !rawPrivateKey) {
+      console.error('Configuração ausente: GOOGLE_SERVICE_ACCOUNT_EMAIL ou GOOGLE_PRIVATE_KEY')
+      throw new Error('Credenciais do Google não configuradas no servidor')
     }
 
+    const clientEmail = rawClientEmail.trim()
+    const privateKey = rawPrivateKey.trim()
+
+    console.log(`Autenticando no Google com o email: '${clientEmail}' ...`)
     const jwt = await createSignedJWT(clientEmail, privateKey)
     const accessToken = await fetchAccessToken(jwt)
+    console.log('Token Google obtido com sucesso')
 
     // 4. Buscar dados no Google Sheets
-    const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range || 'A1:Z100'}`
+    const finalRange = range || 'A1:Z1000'
+    const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${finalRange}`
+    
+    console.log('Buscando dados no Google Sheets...')
     const response = await fetch(url, {
       headers: { 'Authorization': `Bearer ${accessToken}` }
     })
 
-    const data = await response.json()
+    if (!response.ok) {
+      const errorBody = await response.text()
+      console.error('Erro da API do Google:', response.status, errorBody)
+      throw new Error(`Erro na API do Google Sheets: ${response.statusText} (${response.status})`)
+    }
 
-    return new Response(JSON.stringify(data), {
+    const sheetData = await response.json()
+    console.log('Dados recebidos. Total de linhas:', sheetData.values?.length || 0)
+    
+    if (!sheetData.values || sheetData.values.length === 0) {
+      console.log('Nenhum dado encontrado na planilha')
+      return new Response(JSON.stringify([]), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    // 5. Processar e Filtrar os Dados
+    const headers = sheetData.values[0]
+    const rows = sheetData.values.slice(1)
+
+    // Encontrar índice da coluna de filtro (espera-se algo como 'Local de Trabalho')
+    const filterColumnIndex = headers.findIndex((h: string) => 
+      h.toLowerCase().includes('local') || h.toLowerCase().includes('workspace') || h.toLowerCase().includes('unidade')
+    )
+
+    console.log('Índice da coluna de filtro:', filterColumnIndex)
+
+    let filteredRows = rows
+    if (filterColumnIndex !== -1) {
+      filteredRows = rows.filter((row: any[]) => 
+        String(row[filterColumnIndex] || '').trim() === String(filterValue || '').trim()
+      )
+    }
+
+    console.log('Linhas após filtragem:', filteredRows.length)
+
+    // Converter para array de objetos
+    const result = filteredRows.map((row: any[]) => {
+      const obj: any = {}
+      headers.forEach((header: string, index: number) => {
+        obj[header] = row[index]
+      })
+      return obj
+    })
+
+    // Registrar log de acesso (Fire-and-forget)
+    supabaseAdmin.from('access_logs').insert({
+      client_id: clientData.id,
+      action: 'fetch_data'
+    }).then()
+
+    console.log('Operação finalizada com sucesso')
+    return new Response(JSON.stringify(result), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 200,
     })
 
   } catch (error) {
+    console.error('Erro crítico na Função:', error.message)
     return new Response(JSON.stringify({ error: error.message }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 400,
@@ -73,7 +145,7 @@ serve(async (req) => {
 async function createSignedJWT(email: string, pk: string) {
   const pemHeader = "-----BEGIN PRIVATE KEY-----";
   const pemFooter = "-----END PRIVATE KEY-----";
-  const pemContents = pk.replace(pemHeader, "").replace(pemFooter, "").replace(/\s/g, "");
+  const pemContents = pk.replace(pemHeader, "").replace(pemFooter, "").replace(/\\n/g, "").replace(/\s/g, "");
   const binaryDerString = atob(pemContents);
   const binaryDer = new Uint8Array(binaryDerString.length);
   for (let i = 0; i < binaryDerString.length; i++) {
