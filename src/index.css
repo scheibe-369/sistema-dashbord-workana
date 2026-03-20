@@ -105,3 +105,52 @@ h1, h2, h3, h4, .brand-font {
   border-color: rgba(255, 255, 255, 0.15);
   box-shadow: 0 0 15px rgba(255, 255, 255, 0.05);
 }
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  /* Remove height caps so full content shows */
+  .overflow-y-auto,
+  [class*="max-h-"],
+  [class*="h-["] {
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  /* Force single-column layout so grids don't split side-by-side across pages */
+  .grid {
+    display: block !important;
+  }
+
+  /* Each grid child becomes full-width block */
+  .grid > * {
+    width: 100% !important;
+    margin-bottom: 1.5rem;
+  }
+
+  /* Avoid page break inside any card or section */
+  .premium-card,
+  .grid > * {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Reduce gap between sections for print */
+  .flex-col {
+    gap: 1.5rem !important;
+  }
+
+  /* Prevent card hover transform */
+  .premium-card:hover {
+    transform: none;
+    box-shadow: none;
+  }
+}

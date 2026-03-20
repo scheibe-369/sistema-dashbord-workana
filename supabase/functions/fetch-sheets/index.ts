@@ -93,20 +93,23 @@ serve(async (req) => {
     }
 
     // 5. Processar e Filtrar os Dados
-    const headers = sheetData.values[0]
+    // Normalize headers: trim whitespace and take only the first line (handles multiline headers from Google Forms)
+    const headers = sheetData.values[0].map((h: string) =>
+      String(h).split('\n')[0].trim()
+    )
     const rows = sheetData.values.slice(1)
 
     // Encontrar índice da coluna de filtro (espera-se algo como 'Local de Trabalho')
-    const filterColumnIndex = headers.findIndex((h: string) => 
+    const filterColumnIndex = headers.findIndex((h: string) =>
       h.toLowerCase().includes('local') || h.toLowerCase().includes('workspace') || h.toLowerCase().includes('unidade')
     )
 
     console.log('Índice da coluna de filtro:', filterColumnIndex)
 
     let filteredRows = rows
-    if (filterColumnIndex !== -1) {
-      filteredRows = rows.filter((row: any[]) => 
-        String(row[filterColumnIndex] || '').trim() === String(filterValue || '').trim()
+    if (filterColumnIndex !== -1 && filterValue) {
+      filteredRows = rows.filter((row: any[]) =>
+        String(row[filterColumnIndex] || '').trim().toUpperCase() === String(filterValue).trim().toUpperCase()
       )
     }
 

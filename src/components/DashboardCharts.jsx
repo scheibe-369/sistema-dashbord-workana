@@ -1,20 +1,26 @@
 import React from 'react';
 import Chart from 'react-apexcharts';
 
+const parseSheetDate = (dateStr) => {
+  if (!dateStr) return null;
+  // Handle DD/MM/YYYY or DD/MM/YYYY HH:MM:SS
+  const match = dateStr.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (match) {
+    return new Date(parseInt(match[3]), parseInt(match[2]) - 1, parseInt(match[1]));
+  }
+  const d = new Date(dateStr);
+  return isNaN(d.getTime()) ? null : d;
+};
+
 export const MonthlyServicesChart = ({ data = [] }) => {
-  // Process data for monthly services
-  // Expects data to have a column that can be mapped to months
   const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
   const monthlyData = new Array(12).fill(0);
 
   data.forEach(row => {
-    // Basic date parsing - adjust based on actual sheet format
-    const dateStr = row['Data do Plantão'] || row['Data'];
-    if (dateStr) {
-      const date = new Date(dateStr);
-      if (!isNaN(date.getTime())) {
-        monthlyData[date.getMonth()] += 1;
-      }
+    const dateStr = row['DATA DE INICIO DE PLANTÃO'] || row['Carimbo de data/hora'];
+    const date = parseSheetDate(dateStr);
+    if (date) {
+      monthlyData[date.getMonth()] += 1;
     }
   });
 
@@ -39,16 +45,13 @@ export const MonthlyServicesChart = ({ data = [] }) => {
 };
 
 export const DailyAttendanceChart = ({ data = [] }) => {
-  // Process data for daily attendance (last 7-15 days or current month)
   const dailyMap = {};
   data.forEach(row => {
-    const dateStr = row['Data do Plantão'] || row['Data'];
-    if (dateStr) {
-      const date = new Date(dateStr);
-      if (!isNaN(date.getTime())) {
-        const key = date.getDate().toString().padStart(2, '0');
-        dailyMap[key] = (dailyMap[key] || 0) + 1;
-      }
+    const dateStr = row['DATA DE INICIO DE PLANTÃO'] || row['Carimbo de data/hora'];
+    const date = parseSheetDate(dateStr);
+    if (date) {
+      const key = date.getDate().toString().padStart(2, '0');
+      dailyMap[key] = (dailyMap[key] || 0) + 1;
     }
   });
 
