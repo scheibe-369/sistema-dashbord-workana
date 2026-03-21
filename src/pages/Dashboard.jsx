@@ -1,9 +1,38 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Layout from '../components/Layout';
-import { MonthlyServicesChart, DailyAttendanceChart } from '../components/DashboardCharts';
+import { MonthlyServicesChart, DailyAttendanceChart, isAttended } from '../components/DashboardCharts';
 import { googleSheetsService } from '../services/googleSheets';
 import { supabase } from '../lib/supabase';
+
+const toInputDate = (d) => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+const getDefaultDateRange = () => {
+  const today = new Date();
+  const thirtyDaysAgo = new Date();
+  thirtyDaysAgo.setDate(today.getDate() - 30);
+  return { start: toInputDate(thirtyDaysAgo), end: toInputDate(today) };
+};
+
+const getSuggestionText = (row) => {
+  return String(
+    row['INFORMAÇÕES ADICIONAIS E OU SUGENTÕES DE MELHORIAS:'] ||
+    row['INFORMAÇÕES E OBSERVAÇÕES ADICIONAIS'] ||
+    row['INFORMAÇOES ADICIONAIS  '] ||
+    row['INFORMAÇOES ADICIONAIS'] ||
+    ''
+  ).trim();
+};
+
+const hasSuggestion = (row) => {
+  const val = getSuggestionText(row).toUpperCase();
+  return val && val !== 'NÃO' && val !== 'NAO' && val !== 'NÃO.' && val !== 'N' && val !== '-';
+};
 
 const Dashboard = () => {
   const [loading, setLoading] = useState(true);
@@ -11,7 +40,7 @@ const Dashboard = () => {
   const [filteredData, setFilteredData] = useState([]);
   const [error, setError] = useState(null);
   const [clientInfo, setClientInfo] = useState({ name: 'Carregando...' });
-  const [dateRange, setDateRange] = useState({ start: '', end: '' });
+  const [dateRange, setDateRange] = useState(getDefaultDateRange());
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -32,7 +61,7 @@ const Dashboard = () => {
       filtered = data.filter(row => {
         const dateStr = row['DATA DE INICIO DE PLANTÃO'] || row['Carimbo de data/hora'];
         if (!dateStr) return false;
-        
+
         const rowDate = parseDate(dateStr);
         if (!rowDate || isNaN(rowDate.getTime())) return false;
 
@@ -53,12 +82,10 @@ const Dashboard = () => {
 
   const parseDate = (dateStr) => {
     if (!dateStr) return null;
-    // Try DD/MM/YYYY or DD/MM/YYYY HH:MM:SS format (Brazilian)
     const brMatch = dateStr.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
     if (brMatch) {
       return new Date(parseInt(brMatch[3]), parseInt(brMatch[2]) - 1, parseInt(brMatch[1]));
     }
-    // Fallback to native Date parsing
     return new Date(dateStr);
   };
 
@@ -67,7 +94,6 @@ const Dashboard = () => {
       let accessKey = searchParams.get('key');
       let resolvedName = null;
 
-      // If no access key in URL, get it from the logged-in user's client record
       if (!accessKey) {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) {
@@ -91,7 +117,6 @@ const Dashboard = () => {
         accessKey = clientData.access_key;
         resolvedName = clientData.company_name?.toUpperCase() || null;
       } else {
-        // Key from URL: fetch company name from DB using access_key
         const { data: clientData } = await supabase
           .from('clients')
           .select('company_name')
@@ -104,9 +129,7 @@ const Dashboard = () => {
 
       const result = await googleSheetsService.fetchClientData(accessKey);
       setData(result);
-      setFilteredData(result);
 
-      // Only use sheet data for name if we couldn't get it from DB
       if (!resolvedName) {
         if (result.length > 0) {
           const workspace = result[0]['LOCAL DE TRABALHO ¹'] || result[0]['Local de Trabalho'] || result[0]['Unidade'] || 'Dashboard';
@@ -154,7 +177,7 @@ const Dashboard = () => {
           <div className="w-16 h-16 bg-rose-500/10 text-rose-500 rounded-full flex items-center justify-center mx-auto mb-6 text-2xl">⚠️</div>
           <h2 className="text-xl font-bold text-white mb-2">Ops! Algo deu errado</h2>
           <p className="text-zinc-500 mb-8">{error}</p>
-          <button 
+          <button
             onClick={() => window.location.reload()}
             className="px-6 py-2 bg-zinc-800 hover:bg-zinc-700 text-white rounded-lg transition-colors"
           >
@@ -166,29 +189,47 @@ const Dashboard = () => {
   }
 
   const displayData = filteredData;
+  const attendedRows = displayData.filter(isAttended);
+  const totalAttendances = attendedRows.reduce((sum, row) => sum + (parseInt(row['QUANTOS ATENDIMENTOS?']) || 0), 0);
+  const suggestionRows = displayData.filter(hasSuggestion);
+
+  const isEventos = displayData.some(row => row['CAPACIDADE MÁXIMA PERMITIDA DE PUBLICO NO LOCAL:'] || row['QUANTIDADE TOTAL DE EXTINTORES NO LOCAL:']);
+  const eventosRows = isEventos ? displayData.filter(row => row['CAPACIDADE MÁXIMA PERMITIDA DE PUBLICO NO LOCAL:'] || row['QUANTIDADE TOTAL DE EXTINTORES NO LOCAL:']) : [];
+
   const stats = [
-    { label: 'Total de Atendimentos', value: displayData.length, trend: dateRange.start || dateRange.end ? 'Filtrado' : 'Total', color: 'rose' },
-    { label: 'Média Diária', value: displayData.length > 0 ? (displayData.length / 30).toFixed(1) : '0', trend: '30 dias', color: 'blue' },
+    {
+      label: 'Vistorias / Volume de Trabalho',
+      value: displayData.length,
+      trend: dateRange.start || dateRange.end ? `${dateRange.start} → ${dateRange.end}` : 'Todos',
+      color: 'blue'
+    },
+    {
+      label: 'Total de Atendimentos Médicos',
+      value: totalAttendances,
+      trend: dateRange.start || dateRange.end ? 'Filtrado' : 'Total',
+      color: 'rose'
+    },
   ];
 
   return (
-    <Layout 
-      clientName={clientInfo.name} 
+    <Layout
+      clientName={clientInfo.name}
       onLogout={handleLogout}
       dateRange={dateRange}
       onDateChange={handleDateChange}
       onClearDateFilter={clearDateFilter}
       hasDateFilter={!!(dateRange.start || dateRange.end)}
     >
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {stats.map((stat, i) => (
           <div key={i} className="premium-card flex flex-col gap-2">
             <span className="text-sm text-zinc-500 font-medium uppercase tracking-wider">{stat.label}</span>
             <div className="flex items-end justify-between">
               <span className="text-3xl font-bold text-white leading-none">{stat.value}</span>
               <span className={`text-xs font-bold px-2 py-1 rounded-full ${
-                stat.color === 'rose' ? 'bg-rose-500/10 text-rose-500' : 
-                stat.color === 'blue' ? 'bg-blue-500/10 text-blue-500' : 'bg-emerald-500/10 text-emerald-500'
+                stat.color === 'rose' ? 'bg-rose-500/10 text-rose-500' :
+                'bg-blue-500/10 text-blue-500'
               }`}>
                 {stat.trend}
               </span>
@@ -197,55 +238,136 @@ const Dashboard = () => {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 my-8">
+      {/* Charts */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
         <div className="premium-card h-[400px]">
-          <h3 className="text-zinc-500 mb-6 font-medium uppercase tracking-wider text-xs">Quantidade Mensal dos Serviços</h3>
+          <h3 className="text-zinc-500 mb-6 font-medium uppercase tracking-wider text-xs">Análise Mensal</h3>
           <MonthlyServicesChart data={displayData} />
         </div>
         <div className="premium-card h-[400px]">
-          <h3 className="text-zinc-500 mb-6 font-medium uppercase tracking-wider text-xs">Qtd Total de Atendimentos Diários</h3>
+          <h3 className="text-zinc-500 mb-6 font-medium uppercase tracking-wider text-xs">Análise Diária</h3>
           <DailyAttendanceChart data={displayData} />
         </div>
       </div>
 
+      {/* Condicionais */}
+      {isEventos && (
+        <div className="grid grid-cols-1 gap-8 mb-8">
+          <div className="premium-card">
+            <h3 className="text-lg font-bold text-white mb-6">
+              Perguntas Preventivas de Eventos
+              <span className="ml-2 text-xs font-normal text-zinc-500">({eventosRows.length} registros)</span>
+            </h3>
+            <div className="overflow-x-auto max-h-[400px] overflow-y-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="sticky top-0 bg-[#0f0f12] z-10">
+                  <tr className="text-zinc-500 uppercase tracking-wider border-b border-zinc-800 text-xs">
+                    <th className="pb-3 font-semibold pr-3">Data</th>
+                    <th className="pb-3 font-semibold pr-3">Público Máx.</th>
+                    <th className="pb-3 font-semibold pr-3">Extintores</th>
+                    <th className="pb-3 font-semibold pr-3">Ocorrências (Ext/Saídas/Bot)</th>
+                    <th className="pb-3 font-semibold">Observações</th>
+                  </tr>
+                </thead>
+                <tbody className="text-zinc-300 divide-y divide-zinc-800/50">
+                  {eventosRows.slice(0, 50).map((row, i) => {
+                    const hasProblems = (row['HÁ ALGUM EXTINTOR INOPERANTE?'] === 'SIM' || row['HÁ SAIDAS DE EMERGENCIA OU BARRAS ANTI-PÂNICOS INOPERANTES OU OBSTRUIDAS?'] === 'SIM' || row['HÁ BOTOEIRAS DE EMERGENCIA INOPERANTES?'] === 'SIM');
+                    
+                    return (
+                    <tr key={i}>
+                      <td className="py-3 whitespace-nowrap pr-3 text-sm">{row['DATA DE INICIO DE PLANTÃO'] || row['Carimbo de data/hora'] || '-'}</td>
+                      <td className="py-3 text-sm">{row['CAPACIDADE MÁXIMA PERMITIDA DE PUBLICO NO LOCAL:'] || '-'}</td>
+                      <td className="py-3 text-sm">{row['QUANTIDADE TOTAL DE EXTINTORES NO LOCAL:'] || '-'}</td>
+                      <td className="py-3 text-sm">
+                        {hasProblems ? (
+                          <span className="text-rose-400 font-medium whitespace-nowrap">SIM (Verificar)</span>
+                        ) : (
+                          <span className="text-emerald-400 whitespace-nowrap">Nenhum</span>
+                        )}
+                      </td>
+                      <td className="py-3 max-w-[200px] truncate text-sm" title={row['INFORMAÇÕES ADICIONAIS E OU SUGENTÕES DE MELHORIAS:']}>
+                        {row['INFORMAÇÕES ADICIONAIS E OU SUGENTÕES DE MELHORIAS:'] || '-'}
+                      </td>
+                    </tr>
+                    );
+                  })}
+                  {eventosRows.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="py-8 text-center text-zinc-500 italic text-sm">Nenhum registro no período.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tables */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+
+        {/* Suggestions Table */}
         <div className="premium-card">
-          <h3 className="text-lg font-bold text-white mb-6">Sugestões de Melhoria</h3>
+          <h3 className="text-lg font-bold text-white mb-6">
+            Sugestões de Melhoria
+            <span className="ml-2 text-xs font-normal text-zinc-500">({suggestionRows.length})</span>
+          </h3>
           <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2">
-            {displayData.filter(row => row['INFORMAÇOES ADICIONAIS'])
-                 .map((row, i) => (
+            {suggestionRows.map((row, i) => (
               <div key={i} className="p-4 rounded-xl bg-[#1a1a1e] border border-zinc-800">
-                <p className="text-xs text-blue-400 font-bold mb-1">{row['DATA DE INICIO DE PLANTÃO'] || row['Carimbo de data/hora']}</p>
-                <p className="text-sm text-zinc-300">{row['INFORMAÇOES ADICIONAIS']}</p>
+                <div className="flex items-center gap-3 mb-2">
+                  <p className="text-xs text-blue-400 font-bold">{row['DATA DE INICIO DE PLANTÃO'] || row['Carimbo de data/hora'] || '-'}</p>
+                  {row['HORARIO DA VISTORIA'] && (
+                    <p className="text-xs text-zinc-500">{row['HORARIO DA VISTORIA']}</p>
+                  )}
+                </div>
+                <p className="text-sm text-zinc-300">{getSuggestionText(row)}</p>
               </div>
             ))}
-            {displayData.filter(row => row['INFORMAÇOES ADICIONAIS']).length === 0 && (
+            {suggestionRows.length === 0 && (
               <p className="text-zinc-500 italic text-sm">Nenhuma sugestão registrada{dateRange.start || dateRange.end ? ' no período selecionado' : ''}.</p>
             )}
           </div>
         </div>
 
+        {/* Attendance Detail Table */}
         <div className="premium-card">
-          <h3 className="text-lg font-bold text-white mb-6">Detalhamento de Atendimentos</h3>
-          <div className="overflow-x-auto max-h-[400px] overflow-y-auto pr-2">
+          <h3 className="text-lg font-bold text-white mb-6">
+            Detalhamento de Atendimentos
+            <span className="ml-2 text-xs font-normal text-zinc-500">({attendedRows.length} registros)</span>
+          </h3>
+          <div className="overflow-x-auto max-h-[400px] overflow-y-auto">
             <table className="w-full text-left text-sm">
               <thead className="sticky top-0 bg-[#0f0f12] z-10">
-                <tr className="text-zinc-500 uppercase tracking-wider border-b border-zinc-800">
-                  <th className="pb-4 font-semibold pr-4">Data</th>
-                  <th className="pb-4 font-semibold pr-4">Profissional</th>
-                  <th className="pb-4 font-semibold">Descrição</th>
+                <tr className="text-zinc-500 uppercase tracking-wider border-b border-zinc-800 text-xs">
+                  <th className="pb-3 font-semibold pr-3">Data Final</th>
+                  <th className="pb-3 font-semibold pr-3">Profissional</th>
+                  <th className="pb-3 font-semibold pr-3 text-center">Qtd</th>
+                  <th className="pb-3 font-semibold">Descrição</th>
                 </tr>
               </thead>
               <tbody className="text-zinc-300 divide-y divide-zinc-800/50">
-                {displayData.slice(0, 50).map((row, i) => (
+                {attendedRows.slice(0, 50).map((row, i) => (
                   <tr key={i}>
-                    <td className="py-4 whitespace-nowrap pr-4">{row['DATA DE INICIO DE PLANTÃO'] || row['Carimbo de data/hora'] || '-'}</td>
-                    <td className="py-4 font-medium text-white pr-4">{row['NOME DO PROFISSIONAL ¹'] || '-'}</td>
-                    <td className="py-4 max-w-[200px] truncate" title={row['DESCRIÇÃO DE ATENDIMENTOS'] || row['QUAIS ATENDIMENTOS FORAM REALIZADOS'] || row['SELECIONE O SERVIÇO']}>
-                      {row['DESCRIÇÃO DE ATENDIMENTOS'] || row['QUAIS ATENDIMENTOS FORAM REALIZADOS'] || row['SELECIONE O SERVIÇO'] || '-'}
+                    <td className="py-3 whitespace-nowrap pr-3 text-sm">{row['DATA DE FINAL DE PLANTÃO'] || row['DATA DE INICIO DE PLANTÃO'] || '-'}</td>
+                    <td className="py-3 font-medium text-white pr-3 text-sm">{row['NOME DO PROFISSIONAL ¹'] || '-'}</td>
+                    <td className="py-3 text-center pr-3">
+                      <span className="bg-rose-500/10 text-rose-400 text-xs font-bold px-2 py-0.5 rounded-full">
+                        {row['QUANTOS ATENDIMENTOS?'] || '-'}
+                      </span>
+                    </td>
+                    <td className="py-3 max-w-[180px] truncate text-sm" title={row['DESCRIÇÃO DE ATENDIMENTOS'] || row['QUAIS ATENDIMENTOS FORAM REALIZADOS']}>
+                      {row['DESCRIÇÃO DE ATENDIMENTOS'] || row['QUAIS ATENDIMENTOS FORAM REALIZADOS'] || '-'}
                     </td>
                   </tr>
                 ))}
+                {attendedRows.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="py-8 text-center text-zinc-500 italic text-sm">
+                      Nenhum atendimento registrado{dateRange.start || dateRange.end ? ' no período selecionado' : ''}.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>

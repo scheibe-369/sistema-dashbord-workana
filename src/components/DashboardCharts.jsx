@@ -1,9 +1,8 @@
 import React from 'react';
 import Chart from 'react-apexcharts';
 
-const parseSheetDate = (dateStr) => {
+export const parseSheetDate = (dateStr) => {
   if (!dateStr) return null;
-  // Handle DD/MM/YYYY or DD/MM/YYYY HH:MM:SS
   const match = dateStr.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
   if (match) {
     return new Date(parseInt(match[3]), parseInt(match[2]) - 1, parseInt(match[1]));
@@ -12,51 +11,72 @@ const parseSheetDate = (dateStr) => {
   return isNaN(d.getTime()) ? null : d;
 };
 
-export const MonthlyServicesChart = ({ data = [] }) => {
-  const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-  const monthlyData = new Array(12).fill(0);
+export const isAttended = (row) =>
+  String(row['Houve atendimentos?'] || '').trim().toUpperCase() === 'SIM';
 
-  data.forEach(row => {
-    const dateStr = row['DATA DE INICIO DE PLANTÃO'] || row['Carimbo de data/hora'];
-    const date = parseSheetDate(dateStr);
+export const getQty = (row) => parseInt(row['QUANTOS ATENDIMENTOS?']) || 0;
+
+const getDate = (row) =>
+  row['DATA DE FINAL DE PLANTÃO'] || row['DATA DE INICIO DE PLANTÃO'] || row['Carimbo de data/hora'];
+
+export const MonthlyServicesChart = ({ data = [] }) => {
+  const allMonths = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+  const monthlyCount = new Array(12).fill(0);
+  
+  const attendedRows = data.filter(isAttended);
+  const useAttendance = attendedRows.length > 0;
+  const sourceRows = useAttendance ? attendedRows : data;
+
+  sourceRows.forEach(row => {
+    const date = parseSheetDate(getDate(row));
     if (date) {
-      monthlyData[date.getMonth()] += 1;
+      monthlyCount[date.getMonth()] += useAttendance ? getQty(row) : 1;
     }
   });
 
-  // Filter only months with data for better visualization or show last 5
-  const chartCategories = months;
-  const chartSeries = monthlyData;
+  const filtered = allMonths
+    .map((label, i) => ({ label, value: monthlyCount[i] }))
+    .filter(m => m.value > 0);
+
+  if (filtered.length === 0) {
+    return <p className="text-zinc-500 italic text-sm mt-8 text-center">Nenhum registro no período.</p>;
+  }
 
   const options = {
     chart: { type: 'bar', toolbar: { show: false }, background: 'transparent' },
     plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '60%' } },
     colors: ['#2E3192'],
     dataLabels: { enabled: false },
-    xaxis: { categories: chartCategories, labels: { style: { colors: '#71717a' } } },
+    xaxis: { categories: filtered.map(m => m.label), labels: { style: { colors: '#71717a' } }, title: { text: useAttendance ? 'Atendimentos' : 'Vistorias', style: { color: '#71717a' } } },
     yaxis: { labels: { style: { colors: '#71717a' } } },
     grid: { borderColor: '#27272a', strokeDashArray: 4 },
-    theme: { mode: 'dark' }
+    theme: { mode: 'dark' },
+    tooltip: { theme: 'dark' }
   };
 
-  const series = [{ name: 'Atendimentos', data: chartSeries }];
-
-  return <Chart options={options} series={series} type="bar" height="300" />;
+  return <Chart options={options} series={[{ name: useAttendance ? 'Atendimentos' : 'Vistorias', data: filtered.map(m => m.value) }]} type="bar" height="300" />;
 };
 
 export const DailyAttendanceChart = ({ data = [] }) => {
+  const attendedRows = data.filter(isAttended);
+  const useAttendance = attendedRows.length > 0;
+  const sourceRows = useAttendance ? attendedRows : data;
+
   const dailyMap = {};
-  data.forEach(row => {
-    const dateStr = row['DATA DE INICIO DE PLANTÃO'] || row['Carimbo de data/hora'];
-    const date = parseSheetDate(dateStr);
+  sourceRows.forEach(row => {
+    const date = parseSheetDate(getDate(row));
     if (date) {
       const key = date.getDate().toString().padStart(2, '0');
-      dailyMap[key] = (dailyMap[key] || 0) + 1;
+      dailyMap[key] = (dailyMap[key] || 0) + (useAttendance ? getQty(row) : 1);
     }
   });
 
   const categories = Object.keys(dailyMap).sort();
   const seriesData = categories.map(cat => dailyMap[cat]);
+
+  if (seriesData.length === 0) {
+    return <p className="text-zinc-500 italic text-sm mt-8 text-center">Nenhum registro no período.</p>;
+  }
 
   const options = {
     chart: { type: 'bar', toolbar: { show: false }, background: 'transparent' },
@@ -64,12 +84,11 @@ export const DailyAttendanceChart = ({ data = [] }) => {
     colors: ['#ED1C24'],
     dataLabels: { enabled: false },
     xaxis: { categories, labels: { style: { colors: '#71717a' } } },
-    yaxis: { labels: { style: { colors: '#71717a' } } },
+    yaxis: { labels: { style: { colors: '#71717a' } }, title: { text: useAttendance ? 'Atendimentos' : 'Vistorias', style: { color: '#71717a' } } },
     grid: { borderColor: '#27272a', strokeDashArray: 4 },
-    theme: { mode: 'dark' }
+    theme: { mode: 'dark' },
+    tooltip: { theme: 'dark' }
   };
 
-  const series = [{ name: 'Atendimentos', data: seriesData }];
-
-  return <Chart options={options} series={series} type="bar" height="300" />;
+  return <Chart options={options} series={[{ name: useAttendance ? 'Atendimentos' : 'Vistorias', data: seriesData }]} type="bar" height="300" />;
 };
